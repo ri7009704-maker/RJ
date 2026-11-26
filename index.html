@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="hi-Latn">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mili aur Jugnuon ka Pul</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#101527;color:#fff4d9}
+body{margin:0}main{max-width:960px;margin:auto;padding:24px}h1{font-family:Georgia,serif;font-size:clamp(28px,5vw,52px);margin:0 0 16px}
+canvas{width:100%;display:block;border-radius:18px;background:#232649}
+article{min-height:100px;padding:12px 0}h2{margin:0;color:#ffdb82}p{line-height:1.55;max-width:70ch}
+nav{display:flex;gap:10px;flex-wrap:wrap;align-items:center}button{font:inherit;padding:10px 16px;border:1px solid #777999;border-radius:10px;background:#232942;color:inherit;cursor:pointer}
+#play{background:#ffdb82;color:#151022;border-color:#ffdb82}button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:3px solid white} #count{margin-left:auto}
+</style>
+<main>
+<h1>Mili aur Jugnuon ka Pul</h1>
+<canvas id="stage" width="960" height="540" aria-label="Mili khargosh aur jugnuon ki animated kahani"></canvas>
+<article aria-live="polite"><h2 id="chapter"></h2><p id="caption"></p></article>
+<nav aria-label="Kahani controls"><button id="previous">Pichhla</button><button id="play">Chalao</button><button id="next">Agla</button><button id="restart">Phir se</button><span id="count"></span></nav>
+</main>
+<script>
+const scenes = [
+  ['Aakhri roti', 'Mili khargosh apni banayi hui roti lekar Nani ke ghar nikli. Aaj dono saath khana khane wali thi.'],
+  ['Toota hua pul', 'Raste mein nadi ka lakdi wala pul toot gaya tha. Tabhi Mili ne dekha ki kinare par ek nanha jugnu bheege patte ke neeche phansa tha.'],
+  ['Pehle madad', 'Mili ne patta uthaya aur jugnu ko sukhi ghaas par bithaya. Uske pankh sukhne tak Mili wahin ruki.'],
+  ['Roshni ka raasta', 'Jugnu ud saka, toh woh apne doston ko bula laya. Sab jugnu nadi ke purane pattharon ke upar chamakne lage. Mili ko paar jaane ka raasta dikh gaya.'],
+  ['Aadhi roti', 'Mili Nani ke ghar pahunchi. Usne roti aadhi ki aur ek tukda Nani ko diya. Khidki ke bahar jugnu ab bhi chamak rahe the.'],
+  ['Kahani ki seekh', 'Jab kisi ko madad ki zaroorat ho, thoda ruk kar uska saath do. Mili ki chhoti si madad ne poori raat roshan kar di.']
+];
+const find = id => document.getElementById(id);
+const canvas = find('stage');
+const ctx = canvas.getContext('2d');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const duration = 10000;
+let scene = 0;
+let elapsed = 0;
+let playing = false;
+let lastFrame = null;
+
+function ellipse(x,y,rx,ry,color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);
+  ctx.fill();
+}
+function polygon(points,color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  points.forEach(([x,y], index) => index ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
+  ctx.closePath();
+  ctx.fill();
+}
+function rabbit(x,y,s,grandma=false) {
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.scale(s,s);
+  ellipse(0,11,47,9,'#142d3280');
+  ellipse(-38,-23,15,17,'#fff0d6');
+  ellipse(0,-32,34,41,grandma?'#ab87ce':'#ec8055');
+  ellipse(-18,0,21,10,'#fff0d6');
+  ellipse(18,0,21,10,'#fff0d6');
+  ellipse(-17,-122,12,34,'#fff0d6');
+  ellipse(13,-125,12,34,'#fff0d6');
+  ellipse(-17,-121,6,24,'#efabae');
+  ellipse(13,-126,6,24,'#efabae');
+  ellipse(0,-81,35,30,'#fff0d6');
+  ellipse(-10,-85,3,5,'#292038');
+  ellipse(13,-85,3,5,'#292038');
+  ellipse(2,-75,5,3,'#c77480');
+  ellipse(21,-35,21,10,'#bd7545');
+  ellipse(21,-39,20,7,'#f3b758');
+  if(grandma) {
+    ctx.strokeStyle='#58344e';
+    ctx.lineWidth=2;
+    ctx.strokeRect(-21,-93,18,16);
+    ctx.strokeRect(4,-93,18,16);
+    ctx.fillRect(-3,-86,7,2);
+  }
+  ctx.restore();
+}
+function firefly(x,y) {
+  const glow=ctx.createRadialGradient(x,y,1,x,y,26);
+  glow.addColorStop(0,'#ffed8cbb');
+  glow.addColorStop(1,'#ffed8c00');
+  ellipse(x,y,26,26,glow);
+  ellipse(x-4,y-3,5,2,'#fcffcb');
+  ellipse(x+4,y-3,5,2,'#fcffcb');
+  ellipse(x,y,4,5,'#ffd967');
+}
+function draw() {
+  const t = reduced.matches ? 0 : elapsed/1000;
+  const river = scene >= 1 && scene <= 3;
+  const home = scene >= 4;
+  const sky=ctx.createLinearGradient(0,0,0,430);
+  sky.addColorStop(0,'#161b46');
+  sky.addColorStop(1,'#a0658a');
+  ctx.fillStyle=sky;
+  ctx.fillRect(0,0,960,540);
+  ellipse(747,100,46,46,'#ffe1a3');
+  for(let i=0;i<42;i++) ellipse((i*173+23)%960,24+(i*67)%215,1+i%3*.45,1+i%3*.45,'#fff4d9');
+  polygon([[0,328],[150,176],[285,307],[434,205],[606,330],[834,201],[960,298],[960,540],[0,540]],'#47446b');
+  polygon([[0,361],[176,260],[352,366],[570,266],[762,368],[960,286],[960,540],[0,540]],'#344c67');
+  ctx.fillStyle='#284b49';
+  ctx.fillRect(0,361,960,179);
+  for(let i=0;i<13;i++) {
+    const x=i*81;
+    polygon([[x-25,385],[x,266-i%4*17],[x+25,385]],'#213943');
+  }
+  if(river) {
+    polygon([[462,361],[565,361],[755,540],[257,540]],'#405a99');
+    for(let i=0;i<9;i++) ellipse(412+(i*67)%175+Math.sin(t+i)*8,380+i*17,16+i*2,1.3,'#abc3e1');
+    for(let i=0;i<5;i++) ellipse(365+i*62,460-i%2*18,25,10,'#78899b');
+    polygon([[303,402],[431,402],[419,417],[303,418]],'#825345');
+    polygon([[550,401],[651,398],[651,416],[563,416]],'#825345');
+  } else {
+    ellipse(451,470,390,43,'#98765c');
+  }
+  if(home) {
+    ctx.fillStyle='#ae704e';
+    ctx.fillRect(585,286,221,139);
+    polygon([[557,291],[697,190],[833,291]],'#773f62');
+    ctx.fillStyle='#ffdf90';
+    ctx.fillRect(622,317,51,43);
+    ctx.fillStyle='#6f483f';
+    ctx.fillRect(704,331,47,94);
+    rabbit(659,466,.76,true);
+  }
+  const x=[260+t*9,268,309,335+Math.min(t,8)*35,526,526][scene];
+  rabbit(x,466+Math.sin(t*5)*((scene===0||scene===3)?3:0),scene===2?.90:1);
+  if(scene===1) ellipse(359,459,29,9,'#6b8851');
+  if(scene===1||scene===2) firefly(369+Math.sin(t*2)*7,458-(scene===2?Math.min(t,6)*17:0));
+  if(scene>=3) for(let i=0;i<10;i++) firefly((home?394:349)+i*(home?44:33)+Math.sin(t*2+i)*7,(home?350:423)-Math.sin(t*2+i)*13-i%3*9);
+}
+function renderControls() {
+  find('chapter').textContent=scenes[scene][0];
+  find('caption').textContent=scenes[scene][1];
+  find('count').textContent=(scene+1)+' / '+scenes.length;
+  find('previous').disabled=scene===0;
+  find('next').disabled=scene===scenes.length-1;
+  find('play').textContent=playing?'Roko':'Chalao';
+}
+function select(index) {
+  scene=index;
+  elapsed=0;
+  lastFrame=null;
+  renderControls();
+  draw();
+}
+function frame(now) {
+  if(!playing) return;
+  if(lastFrame!==null) elapsed+=Math.min(now-lastFrame,100);
+  lastFrame=now;
+  if(elapsed>=duration) {
+    if(scene===scenes.length-1) {
+      playing=false;
+      lastFrame=null;
+      renderControls();
+      return;
+    }
+    select(scene+1);
+  }
+  draw();
+  frameId=requestAnimationFrame(frame);
+}
+let frameId;
+function start() {
+  cancelAnimationFrame(frameId);
+  playing=true;
+  lastFrame=null;
+  renderControls();
+  frameId=requestAnimationFrame(frame);
+}
+find('play').onclick=()=>{
+  if(playing) { playing=false; renderControls(); return; }
+  if(elapsed>=duration) select(0);
+  start();
+};
+find('previous').onclick=()=>select(scene-1);
+find('next').onclick=()=>select(scene+1);
+find('restart').onclick=()=>{
+  playing=false;
+  select(0);
+};
+select(0);
+</script>
+</html>
